@@ -59,7 +59,17 @@ namespace FileConverter.Services
         public void ConvertFilesAsync()
         {
             Thread fileConvertionThread = Helpers.InstantiateThread("ConversionQueueThread", this.ConvertFiles);
+            fileConvertionThread.SetApartmentState(ApartmentState.STA);
+            fileConvertionThread.IsBackground = true;
             fileConvertionThread.Start();
+        }
+
+        public void CancelAll()
+        {
+            for (int index = 0; index < this.conversionJobs.Count; index++)
+            {
+                this.conversionJobs[index].Cancel();
+            }
         }
 
         private void ConvertFiles()
@@ -108,6 +118,8 @@ namespace FileConverter.Services
                             if (thread == null || !thread.IsAlive)
                             {
                                 jobThread = Helpers.InstantiateThread(conversionJob.GetType().Name, this.ExecuteConversionJob);
+                                jobThread.SetApartmentState(ApartmentState.STA);
+                                jobThread.IsBackground = true;
                                 jobThreads[threadIndex] = jobThread;
                                 break;
                             }

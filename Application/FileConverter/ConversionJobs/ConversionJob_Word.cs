@@ -42,7 +42,7 @@ namespace FileConverter.ConversionJobs
                 return 1;
             }
 
-            int pagesCount = this.document.ComputeStatistics(Word.Enums.WdStatistic.wdStatisticPages);
+            int pagesCount = ExecuteComWithRetry(() => this.document.ComputeStatistics(Word.Enums.WdStatistic.wdStatisticPages));
 
             return pagesCount;
         }
@@ -88,36 +88,38 @@ namespace FileConverter.ConversionJobs
 
             this.UserState = Properties.Resources.ConversionStateReadDocument;
 
-            if (!this.TryLoadDocumentIfNecessary())
+            try
             {
-                this.ConversionFailed(Properties.Resources.ErrorUnableToUseMicrosoftOffice);
-                return;
+                if (!this.TryLoadDocumentIfNecessary())
+                {
+                    this.ConversionFailed(Properties.Resources.ErrorUnableToUseMicrosoftOffice);
+                    return;
+                }
+
+                // Make this document the active document.
+                ExecuteComWithRetry(() => this.document.Activate());
+
+                this.UserState = Properties.Resources.ConversionStateConversion;
+
+                Debug.Log("Convert word document to pdf.");
+                ExecuteComWithRetry(() => this.document.ExportAsFixedFormat(
+                    this.intermediateFilePath,
+                    Word.Enums.WdExportFormat.wdExportFormatPDF,
+                    false,
+                    Word.Enums.WdExportOptimizeFor.wdExportOptimizeForPrint,
+                    Word.Enums.WdExportRange.wdExportAllDocument,
+                    1, 1,
+                    Word.Enums.WdExportItem.wdExportDocumentContent,
+                    true,
+                    true,
+                    Word.Enums.WdExportCreateBookmarks.wdExportCreateHeadingBookmarks,
+                    true));
             }
-
-            // Make this document the active document.
-            this.document.Activate();
-
-            this.UserState = Properties.Resources.ConversionStateConversion;
-
-            Debug.Log("Convert word document to pdf.");
-            // this.document.ExportAsFixedFormat(this.intermediateFilePath, Word.WdExportFormat.wdExportFormatPDF);
-            this.document.ExportAsFixedFormat(this.intermediateFilePath, 
-                Word.Enums.WdExportFormat.wdExportFormatPDF, 
-                false, 
-                Word.Enums.WdExportOptimizeFor.wdExportOptimizeForPrint, 
-                Word.Enums.WdExportRange.wdExportAllDocument, 
-                1, 1, 
-                Word.Enums.WdExportItem.wdExportDocumentContent, 
-                true, 
-                true, 
-                Word.Enums.WdExportCreateBookmarks.wdExportCreateHeadingBookmarks, 
-                true);
-
-            Debug.Log($"Close word document '{this.InputFilePath}'.");
-            this.document.Close(Word.Enums.WdSaveOptions.wdDoNotSaveChanges);
-            this.document = null;
-
-            this.ReleaseOfficeApplicationInstanceIfNeeded();
+            finally
+            {
+                this.CloseDocumentIfNeeded();
+                this.ReleaseOfficeApplicationInstanceIfNeeded();
+            }
             
             if (this.pdf2ImageConversionJob != null)
             {
@@ -167,14 +169,66 @@ namespace FileConverter.ConversionJobs
 
         protected override void ReleaseOfficeApplicationInstanceIfNeeded()
         {
+            this.CloseDocumentIfNeeded();
+
             if (this.application == null)
             {
                 return;
             }
 
-            Diagnostics.Debug.Log("Quit word application via interop.");
-            this.application.Quit();
-            this.application = null;
+            try
+            {
+                Diagnostics.Debug.Log("Quit word application via interop.");
+                ExecuteComWithRetry(() => this.application.Quit());
+            }
+            catch (Exception exception)
+            {
+                Diagnostics.Debug.Log($"Failed to quit word application cleanly: {exception.Message}");
+            }
+            finally
+            {
+                try
+                {
+                    this.application.Dispose();
+                }
+                catch (Exception exception)
+                {
+                    Diagnostics.Debug.Log($"Failed to dispose word application cleanly: {exception.Message}");
+                }
+
+                this.application = null;
+            }
+        }
+
+        private void CloseDocumentIfNeeded()
+        {
+            if (this.document == null)
+            {
+                return;
+            }
+
+            try
+            {
+                Debug.Log($"Close word document '{this.InputFilePath}'.");
+                ExecuteComWithRetry(() => this.document.Close(Word.Enums.WdSaveOptions.wdDoNotSaveChanges));
+            }
+            catch (Exception exception)
+            {
+                Debug.Log($"Failed to close word document cleanly: {exception.Message}");
+            }
+            finally
+            {
+                try
+                {
+                    this.document.Dispose();
+                }
+                catch (Exception exception)
+                {
+                    Debug.Log($"Failed to dispose word document cleanly: {exception.Message}");
+                }
+
+                this.document = null;
+            }
         }
 
         private async Task UpdateProgress()
@@ -218,7 +272,7 @@ namespace FileConverter.ConversionJobs
             {
                 Debug.Log($"Load word document '{this.InputFilePath}'.");
 
-                this.document = this.application.Documents.Open(this.InputFilePath, System.Reflection.Missing.Value, true);
+                this.document = ExecuteComWithRetry(() => this.application.Documents.Open(this.InputFilePath, System.Reflection.Missing.Value, true));
             }
 
             return this.document != null;

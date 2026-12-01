@@ -45,19 +45,13 @@ namespace FileConverter.ConversionJobs
             if (conversionPreset.OutputType == OutputType.Mkv || conversionPreset.OutputType == OutputType.Mp4)
             {
                 // This presets use h264 codec, the size of the video need to be divisible by 2.
-                switch (hwAccel)
-                {
-                    case Helpers.HardwareAccelerationMode.CUDA:
-                        scaleArgs = string.Format("scale_cuda=trunc(iw*{0}/2)*2:trunc(ih*{0}/2)*2:format=yuv420p", scaleFactor.ToString("#.##", CultureInfo.InvariantCulture));
-                        break;
-                    default:
-                        scaleArgs = string.Format("scale=trunc(iw*{0}/2)*2:trunc(ih*{0}/2)*2", scaleFactor.ToString("#.##", CultureInfo.InvariantCulture));
-                        break;
-                }
+                // Note: the CPU scale filter is used for every hardware acceleration mode because the decoded frames are
+                // always available in system memory (see the -hwaccel arguments in FillFFMpegArgumentsList).
+                scaleArgs = string.Format("scale=trunc(iw*{0}/2)*2:trunc(ih*{0}/2)*2", scaleFactor.ToString("0.##", CultureInfo.InvariantCulture));
             }
             else if (Math.Abs(scaleFactor - 1f) >= 0.005f)
             {
-                scaleArgs = string.Format("scale=iw*{0}:ih*{0}", scaleFactor.ToString("#.##", CultureInfo.InvariantCulture));
+                scaleArgs = string.Format("scale=iw*{0}:ih*{0}", scaleFactor.ToString("0.##", CultureInfo.InvariantCulture));
             }
 
             float rotationAngleInDegrees = conversionPreset.GetSettingsValue<float>(ConversionPreset.ConversionSettingKeys.VideoRotation);
@@ -104,12 +98,11 @@ namespace FileConverter.ConversionJobs
                 transformArgs += rotationArgs;
             }
 
-            if (hwAccel != Helpers.HardwareAccelerationMode.CUDA && (conversionPreset.OutputType == OutputType.Mkv || conversionPreset.OutputType == OutputType.Mp4))
+            if (conversionPreset.OutputType == OutputType.Mkv || conversionPreset.OutputType == OutputType.Mp4)
             {
                 // For H.264 in MP4/MKV, force yuv420p for broad player compatibility:
                 // http://trac.ffmpeg.org/wiki/Encode/H.264#Encodingfordumbplayers
-                // - Software encoding and non-CUDA hardware (e.g., AMF) come through this path.
-                // - CUDA is excluded here because the scale_cuda path above already sets format=yuv420p.
+                // This is valid for software encoding and for hardware encoders (NVENC, AMF) since the frames are in system memory.
                 transformArgs += (transformArgs.Length > 0 ? "," : string.Empty) + "format=yuv420p";
                 //// TODO: maybe there should be an option for this on the settings?
             }

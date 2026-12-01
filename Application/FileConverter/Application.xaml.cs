@@ -39,7 +39,7 @@ namespace FileConverter
                                                       {
                                                           Major = 2,
                                                           Minor = 2,
-                                                          Patch = 0,
+                                                          Patch = 2,
                                                       };
 
         private bool needToRunConversionThread;
@@ -126,6 +126,9 @@ namespace FileConverter
             base.OnExit(e);
 
             Debug.Log("Exit application.");
+
+            IConversionService conversionService = Ioc.Default.GetService<IConversionService>();
+            conversionService?.CancelAll();
 
             IUpgradeService upgradeService = Ioc.Default.GetRequiredService<IUpgradeService>();
 

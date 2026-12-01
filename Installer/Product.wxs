@@ -1,6 +1,6 @@
 ﻿<!-- Upgrade documentation: http://wixtoolset.org/documentation/manual/v3/howtos/updates/major_upgrade.html -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-    <Package Name="File Converter" Language="1033" Version="2.2.1" Manufacturer="Adrien Allard" UpgradeCode="e3ca717b-a897-418a-bbef-5c7e35c76e4b" InstallerVersion="500">
+    <Package Name="File Converter" Language="1033" Version="2.2.2" Manufacturer="Adrien Allard" UpgradeCode="e3ca717b-a897-418a-bbef-5c7e35c76e4b" InstallerVersion="500" Scope="perMachine">
         <Icon Id="icon.ico" SourceFile="..\Resources\Icons\ApplicationIcon.ico" />
         <Property Id="ARPPRODUCTICON" Value="icon.ico" />
         <SetProperty Id="ARPINSTALLLOCATION" Value="[ApplicationFolder]" After="CostFinalize" />
@@ -148,6 +148,26 @@
             </Component>
             <Component Guid="{6268D6C0-42D8-4487-AC4B-33C9874C9E2F}">
                 <File Id="WpfAnimatedGif.dll" KeyPath="yes" Source="$(var.FileConverter.TargetDir)WpfAnimatedGif.dll" Checksum="yes" />
+            </Component>
+
+            <!-- NetOffice / Microsoft Office interop -->
+            <Component Guid="{4A7B8C9D-1E2F-4A5B-8C6D-7E8F9A0B1C2D}">
+                <File Id="NetOffice.dll" KeyPath="yes" Source="$(var.FileConverter.TargetDir)NetOffice.dll" Checksum="yes" />
+            </Component>
+            <Component Guid="{5B8C9D0E-2F3A-4B6C-9D7E-8F9A0B1C2D3E}">
+                <File Id="OfficeApi.dll" KeyPath="yes" Source="$(var.FileConverter.TargetDir)OfficeApi.dll" Checksum="yes" />
+            </Component>
+            <Component Guid="{6C9D0E1F-3A4B-4C7D-AE8F-9A0B1C2D3E4F}">
+                <File Id="WordApi.dll" KeyPath="yes" Source="$(var.FileConverter.TargetDir)WordApi.dll" Checksum="yes" />
+            </Component>
+            <Component Guid="{7D0E1F2A-4B5C-4D8E-BF9A-0B1C2D3E4F5A}">
+                <File Id="ExcelApi.dll" KeyPath="yes" Source="$(var.FileConverter.TargetDir)ExcelApi.dll" Checksum="yes" />
+            </Component>
+            <Component Guid="{8E1F2A3B-5C6D-4E9F-8A0B-1C2D3E4F5A6B}">
+                <File Id="PowerPointApi.dll" KeyPath="yes" Source="$(var.FileConverter.TargetDir)PowerPointApi.dll" Checksum="yes" />
+            </Component>
+            <Component Guid="{9F2A3B4C-6D7E-4FA0-9B1C-2D3E4F5A6B7C}">
+                <File Id="VBIDEApi.dll" KeyPath="yes" Source="$(var.FileConverter.TargetDir)VBIDEApi.dll" Checksum="yes" />
             </Component>
             
             <!-- Configuration and documentation -->

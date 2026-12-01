@@ -87,22 +87,24 @@ namespace FileConverter.ConversionJobs
 
             this.UserState = Properties.Resources.ConversionStateReadDocument;
 
-            if (!this.TryLoadDocumentIfNecessary())
+            try
             {
-                this.ConversionFailed(Properties.Resources.ErrorUnableToUseMicrosoftOffice);
-                return;
+                if (!this.TryLoadDocumentIfNecessary())
+                {
+                    this.ConversionFailed(Properties.Resources.ErrorUnableToUseMicrosoftOffice);
+                    return;
+                }
+
+                this.UserState = Properties.Resources.ConversionStateConversion;
+
+                Debug.Log("Convert PowerPoint document to pdf.");
+                ExecuteComWithRetry(() => this.document.ExportAsFixedFormat(this.intermediateFilePath, PowerPoint.Enums.PpFixedFormatType.ppFixedFormatTypePDF));
             }
-
-            this.UserState = Properties.Resources.ConversionStateConversion;
-
-            Debug.Log("Convert PowerPoint document to pdf.");
-            this.document.ExportAsFixedFormat(this.intermediateFilePath, PowerPoint.Enums.PpFixedFormatType.ppFixedFormatTypePDF);
-
-            Debug.Log($"Close PowerPoint document '{this.InputFilePath}'.");
-            this.document.Close();
-            this.document = null;
-
-            this.ReleaseOfficeApplicationInstanceIfNeeded();
+            finally
+            {
+                this.CloseDocumentIfNeeded();
+                this.ReleaseOfficeApplicationInstanceIfNeeded();
+            }
             
             if (this.pdf2ImageConversionJob != null)
             {
@@ -149,14 +151,66 @@ namespace FileConverter.ConversionJobs
 
         protected override void ReleaseOfficeApplicationInstanceIfNeeded()
         {
+            this.CloseDocumentIfNeeded();
+
             if (this.application == null)
             {
                 return;
             }
 
-            Diagnostics.Debug.Log("Quit PowerPoint application via interop.");
-            this.application.Quit();
-            this.application = null;
+            try
+            {
+                Diagnostics.Debug.Log("Quit PowerPoint application via interop.");
+                ExecuteComWithRetry(() => this.application.Quit());
+            }
+            catch (Exception exception)
+            {
+                Diagnostics.Debug.Log($"Failed to quit PowerPoint application cleanly: {exception.Message}");
+            }
+            finally
+            {
+                try
+                {
+                    this.application.Dispose();
+                }
+                catch (Exception exception)
+                {
+                    Diagnostics.Debug.Log($"Failed to dispose PowerPoint application cleanly: {exception.Message}");
+                }
+
+                this.application = null;
+            }
+        }
+
+        private void CloseDocumentIfNeeded()
+        {
+            if (this.document == null)
+            {
+                return;
+            }
+
+            try
+            {
+                Debug.Log($"Close PowerPoint document '{this.InputFilePath}'.");
+                ExecuteComWithRetry(() => this.document.Close());
+            }
+            catch (Exception exception)
+            {
+                Debug.Log($"Failed to close PowerPoint document cleanly: {exception.Message}");
+            }
+            finally
+            {
+                try
+                {
+                    this.document.Dispose();
+                }
+                catch (Exception exception)
+                {
+                    Debug.Log($"Failed to dispose PowerPoint document cleanly: {exception.Message}");
+                }
+
+                this.document = null;
+            }
         }
 
         private async Task UpdateProgress()
@@ -200,7 +254,7 @@ namespace FileConverter.ConversionJobs
             {
                 Debug.Log($"Load PowerPoint document '{this.InputFilePath}'.");
 
-                this.document = this.application.Presentations.Open(this.InputFilePath, readOnly: NetOffice.OfficeApi.Enums.MsoTriState.msoTrue, untitled: NetOffice.OfficeApi.Enums.MsoTriState.msoFalse, withWindow: NetOffice.OfficeApi.Enums.MsoTriState.msoFalse);
+                this.document = ExecuteComWithRetry(() => this.application.Presentations.Open(this.InputFilePath, readOnly: NetOffice.OfficeApi.Enums.MsoTriState.msoTrue, untitled: NetOffice.OfficeApi.Enums.MsoTriState.msoFalse, withWindow: NetOffice.OfficeApi.Enums.MsoTriState.msoFalse));
             }
 
             return this.document != null;

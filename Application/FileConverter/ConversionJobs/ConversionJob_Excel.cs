@@ -96,25 +96,27 @@ namespace FileConverter.ConversionJobs
 
             this.UserState = Properties.Resources.ConversionStateReadDocument;
 
-            if (!this.TryLoadDocumentIfNecessary())
+            try
             {
-                this.ConversionFailed(Properties.Resources.ErrorUnableToUseMicrosoftOffice);
-                return;
+                if (!this.TryLoadDocumentIfNecessary())
+                {
+                    this.ConversionFailed(Properties.Resources.ErrorUnableToUseMicrosoftOffice);
+                    return;
+                }
+
+                // Make this document the active document.
+                ExecuteComWithRetry(() => this.document.Activate());
+
+                this.UserState = Properties.Resources.ConversionStateConversion;
+
+                Debug.Log("Convert excel document to pdf.");
+                ExecuteComWithRetry(() => this.document.ExportAsFixedFormat(Excel.Enums.XlFixedFormatType.xlTypePDF, this.intermediateFilePath));
             }
-
-            // Make this document the active document.
-            this.document.Activate();
-
-            this.UserState = Properties.Resources.ConversionStateConversion;
-
-            Debug.Log("Convert excel document to pdf.");
-            this.document.ExportAsFixedFormat(Excel.Enums.XlFixedFormatType.xlTypePDF, this.intermediateFilePath);
-
-            Debug.Log($"Close excel document '{this.InputFilePath}'.");
-            this.document.Close(false);
-            this.document = null;
-
-            this.ReleaseOfficeApplicationInstanceIfNeeded();
+            finally
+            {
+                this.CloseDocumentIfNeeded();
+                this.ReleaseOfficeApplicationInstanceIfNeeded();
+            }
             
             if (this.pdf2ImageConversionJob != null)
             {
@@ -164,14 +166,66 @@ namespace FileConverter.ConversionJobs
 
         protected override void ReleaseOfficeApplicationInstanceIfNeeded()
         {
+            this.CloseDocumentIfNeeded();
+
             if (this.application == null)
             {
                 return;
             }
 
-            Diagnostics.Debug.Log("Quit excel application via interop.");
-            this.application.Quit();
-            this.application = null;
+            try
+            {
+                Diagnostics.Debug.Log("Quit excel application via interop.");
+                ExecuteComWithRetry(() => this.application.Quit());
+            }
+            catch (Exception exception)
+            {
+                Diagnostics.Debug.Log($"Failed to quit excel application cleanly: {exception.Message}");
+            }
+            finally
+            {
+                try
+                {
+                    this.application.Dispose();
+                }
+                catch (Exception exception)
+                {
+                    Diagnostics.Debug.Log($"Failed to dispose excel application cleanly: {exception.Message}");
+                }
+
+                this.application = null;
+            }
+        }
+
+        private void CloseDocumentIfNeeded()
+        {
+            if (this.document == null)
+            {
+                return;
+            }
+
+            try
+            {
+                Debug.Log($"Close excel document '{this.InputFilePath}'.");
+                ExecuteComWithRetry(() => this.document.Close(false));
+            }
+            catch (Exception exception)
+            {
+                Debug.Log($"Failed to close excel document cleanly: {exception.Message}");
+            }
+            finally
+            {
+                try
+                {
+                    this.document.Dispose();
+                }
+                catch (Exception exception)
+                {
+                    Debug.Log($"Failed to dispose excel document cleanly: {exception.Message}");
+                }
+
+                this.document = null;
+            }
         }
 
         private async Task UpdateProgress()
@@ -215,7 +269,7 @@ namespace FileConverter.ConversionJobs
             {
                 Debug.Log($"Load excel document '{this.InputFilePath}'.");
 
-                this.document = this.application.Workbooks.Open(this.InputFilePath, System.Reflection.Missing.Value, true);
+                this.document = ExecuteComWithRetry(() => this.application.Workbooks.Open(this.InputFilePath, System.Reflection.Missing.Value, true));
             }
 
             return this.document != null;
